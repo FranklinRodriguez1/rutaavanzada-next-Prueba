@@ -1,0 +1,150 @@
+// Este archivo define el esquema de la base de datos para Prisma.
+// Aquí puedes definir tus modelos y relaciones entre tablas.
+// Ejemplo:
+// model User {
+//   id        Int      @id @default(autoincrement())
+//   email     String   @unique
+//   name      String
+//   password  String
+//   createdAt DateTime @default(now())
+// }  
+
+// -----------------------------------------
+// 1. ENUMS (Para evitar errores de escritura)
+// -----------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPERADMIN
+  CLIENT
+  DRIVER
+}
+
+enum ShipmentStatus {
+  PENDING      // Esperando asignación
+  AVAILABLE    // Aprobado para busqueda de conductor
+  ASSIGNED     // Conductor asignado
+  IN_TRANSIT   // En carretera
+  DELIVERED    // Entregado
+  CANCELLED    // Cancelado
+}
+
+enum KYCStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// -----------------------------------------
+// 2. TABLAS DE USUARIO Y PERFIL
+// -----------------------------------------
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  role          UserRole  @default(CLIENT)
+  createdAt     DateTime  @default(now())
+  
+  // Relaciones
+  companies     Company[] @relation("UserCompanies")
+  driver        Driver?   // Si es DRIVER
+  auditLogs     AuditLog[] // Acciones realizadas
+}
+
+// -----------------------------------------
+// 3. TABLAS DE EMPRESA (CLIENTE) Y CARGAS
+// -----------------------------------------
+
+model Company {
+  id           String     @id @default(uuid())
+  name         String
+  nit          String     @unique
+  address      String
+  ownerId      String?
+  owner        User?      @relation("UserCompanies", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  
+  // Relación con sus cargas
+  shipments    Shipment[]
+
+  @@index([ownerId])
+}
+
+model Shipment {
+  id              String         @id @default(uuid())
+  trackingNumber  String         @unique // ej: TRX-9901
+  description     String
+  weight          Float          // Toneladas
+  origin          String
+  destination     String
+  status          ShipmentStatus @default(PENDING)
+  
+  // Relaciones
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id])
+  driverId        String?
+  driver          Driver?        @relation(fields: [driverId], references: [id])
+  
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+// -----------------------------------------
+// 4. TABLAS DE CONDUCTOR Y VEHÍCULO (MULA)
+// -----------------------------------------
+
+model Driver {
+  id              String     @id @default(uuid())
+  licenseNumber   String     @unique
+  kycStatus       KYCStatus  @default(PENDING)
+  userId          String     @unique
+  user            User       @relation(fields: [userId], references: [id])
+  
+  // El conductor DEBE tener un vehículo asignado para operar
+  vehicleId       String     @unique
+  vehicle         Vehicle    @relation(fields: [vehicleId], references: [id])
+  
+  shipments       Shipment[]
+}
+
+model Vehicle {
+  id            String   @id @default(uuid())
+  plate         String   @unique // Placa de la mula
+  model         String
+  brand         String
+  capacity      Float    // Capacidad de carga máxima
+  driver        Driver?  // Relación inversa
+}
+
+// -----------------------------------------
+// 5. TABLAS DEL SUPERADMIN (GESTIÓN Y AUDITORÍA)
+// -----------------------------------------
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  action      String   // ej: "APROBACION_CONDUCTOR", "CAMBIO_ESTADO_CARGA"
+  details     String   // JSON o texto con detalles
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+  
+  // Quién realizó la acción (Generalmente el SuperAdmin)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model SystemMetric {
+  id            String   @id @default(uuid())
+  totalRevenue  Float    @default(0)
+  activeTrucks  Int      @default(0)
+  uptime        Float    @default(99.9)
+  updatedAt     DateTime @updatedAt
+}
