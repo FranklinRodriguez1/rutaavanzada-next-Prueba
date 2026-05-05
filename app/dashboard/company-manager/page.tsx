@@ -1,4 +1,4 @@
-import CompanyManager from "./company-manager";
+import CompanyManager from "../company-manager";
 
 export default function CompanyManagerPage() {
   return (
